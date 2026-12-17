@@ -1,0 +1,15 @@
+# data produced by the notebook (texts, selections, findings): not part of the repository
+openiti_study_data/
+oral_tafsir/
+raw/
+selection/
+findings/
+logs/
+corpus/
+*.parquet
+# notebook and Python clutter
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+.env
+.DS_Store

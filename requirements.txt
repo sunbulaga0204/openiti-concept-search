@@ -1,0 +1,7 @@
+pandas
+requests
+tqdm
+nltk
+pyahocorasick
+pyyaml
+numpy

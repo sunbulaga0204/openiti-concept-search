@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "OpenITI concept search: rule-based corpus selection, keyword and verb-form search, and passage building for LLM-assisted semantic coding"
+authors:
+  - family-names: Azzuhri
+    given-names: Anggi
+type: software
+license: LicenseRef-PolyForm-Noncommercial-1.0.0
+repository-code: "https://github.com/sunbulaga0204/openiti-concept-search"
+date-released: 2026-12-17
+version: 1.0.0

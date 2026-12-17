@@ -1,0 +1,115 @@
+# OpenITI concept search
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sunbulaga0204/openiti-concept-search/blob/main/openiti_concept_search.ipynb)
+![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)
+
+A Google Colab notebook for studying a concept across the Islamic textual tradition. It builds a rule-based sample of tafsīr, fiqh and Sufi works from the [OpenITI](https://openiti.org) corpus (1–1448 AH), searches it for a word (with its clitic, imperfect and participle forms) or a phrase, and turns the occurrences into passages for close reading and LLM-assisted semantic coding. The answers then return as counts and rates by century, madhhab and sense.
+
+It was written for a study of **īthār** (preferring others over oneself) and works for any other keyword.
+
+The aim is not to replace reading. The notebook decides, transparently and reproducibly, *what* is read and *where* each passage sits in the tradition, so that interpretation can move between the whole corpus and the single passage without losing either.
+
+---
+
+## Files
+
+| File | What it is |
+|---|---|
+| `openiti_concept_search.ipynb` | The notebook. Open it in Colab with the badge above. |
+| `openiti_concept_search.py` | The same code as a plain Python file in cell (`# %%`) format, for reading, diffing or running in VS Code/Jupyter. |
+| `requirements.txt` | Packages, if you run it outside Colab. |
+| `LICENSE.md`, `COMMERCIAL.md` | Licence terms and how to obtain commercial rights. |
+| `CITATION.cff` | How to cite this software. |
+
+No OpenITI texts are stored here: the notebook downloads them into your own Google Drive.
+
+---
+
+## How it works
+
+```
+OpenITI metadata ──► candidate pool ──► madhhab & affiliation ──► rule-based selection
+                                                                        │
+          LLM coding ◄── merged passages ◄── keyword search ◄── texts (cached once)
+              │
+              └──► labels joined back to every occurrence ──► rates by century × madhhab × sense
+```
+
+| Cell | Stage | What happens | Why |
+|---|---|---|---|
+| 1–3 | **Settings and metadata** | Downloads OpenITI's compiled metadata once and freezes it with SHA-256 hashes. | One snapshot is one citable state of the corpus. |
+| 4 | **Candidate pool** | Arabic primary versions only; uncorrected OCR excluded; genre from library tags **and** whole-word title matches. | Tags alone miss most Sufi works; loose title matching over-matches. |
+| 5 | **Madhhab and affiliation** | Evidence chain: Wikidata → EI2 note in the author record → OpenITI library tags → *unknown*. Each author gets `madhhab_source` and `madhhab_confidence`. Muʿtazilī affiliation is recorded beside the fiqh school. | School labels are claims with sources; their strength stays visible. |
+| 6 | **Selection** | Per 50-year bin: max 10 books, max 3 per main madhhab, max 2 per author (magnum opus first), minimum genre quotas. Every choice and shortfall is logged. | A plural, non-canonical sample: Imāmī, Zaydī, Ibāḍī, Ẓāhirī and Muʿtazilī voices enter by rule. |
+| 7 | **Fetch** | Each text downloaded once, cached, hashed; page and volume counts and heading structure parsed; cited OpenITI titles detected. | An unchanged raw layer, plus author context for historical anthropology. |
+| 8A–8B | **Search** | Arabic normalisation; clitic-aware matching; **verb forms** (`~آثر` adds imperfect and participle forms); phrases; optional same-root expansion, reviewed before searching. Each hit stores volume, page, approximate line, milestone, heading path and word position. | Every number can be traced to a page of a printed edition. |
+| 9 | **Passages** | Filters the hits, reads each book once, takes the surrounding paragraph (capped per side), merges nearby hits into one passage, marks occurrences 【…】, writes one Markdown file per century with numbered batches. | The model and the reader see each sentence once, in a unit that usually holds the whole saying or ruling. |
+| 10 | **Labels** | Imports the LLM's JSON answers, joins them to every occurrence, computes counts and rates per 10,000 words by century × madhhab × sense. | Interpretation at passage level returns as evidence at corpus level. |
+
+**Kept throughout:** raw data is never overwritten; every stage can be rerun and skips finished work; settings and filters are saved next to their outputs; positions are verified (text hash + matched word) before context is extracted.
+
+---
+
+## Quick start
+
+1. Click **Open in Colab**. Choose *File → Save a copy in Drive*.
+2. Set the range in Cell 1 (`RANGE_200 = None` for everything, `"400-1200"` for a span, `[401, 801]` for separate 200-year blocks). Run Cells 0–7. The first run downloads about 1.9 GB of text for the full range; later runs reuse it.
+3. **Cell 8A:** type the keywords, for example
+   `إيثار|~آثر|~استأثر, أهل الحل والعقد`
+   (`|` separates forms of one keyword, `~` marks a verb, a space makes a phrase). Review the listed forms.
+4. **Cell 8B:** put wrong forms in `EXCLUDE_FORMS`, then run the search.
+5. **Cell 9:** give a filter, for example
+   `died=801-1200; match_type=exact,clitic,imperfect,participle; name=ithar_0801_1200`.
+6. Write your coding rules into `llm_instructions.md`, send it to the LLM, then one `# Batch` section at a time. Save the answers as `.jsonl` files in `passages_<name>/labels/`.
+7. **Cell 10:** labelled passages, labelled occurrences and the summary table for charts.
+
+Free Colab is enough (about 12 GB RAM; the largest selected text peaks near 2.5 GB when parsed).
+
+---
+
+## What this adds to *Text Mining Islamic Law* (Lange, Çelik et al. 2021)
+
+Christian Lange, Yusuf Çelik and colleagues showed that machine-guided distant reading can confirm and correct claims about Islamic law over the *longue durée*, using a curated corpus of *furūʿ al-fiqh* (2nd/8th–13th/19th c.) with text-reuse networks, frequency clustering, word clouds and topic modelling. Çelik later framed the work as a question about the hermeneutical circle: how whole and parts relate once data science enters interpretation.
+
+This notebook builds on that agenda in five directions:
+
+1. **Rule-based, logged sampling** across genres (tafsīr, fiqh, Sufism) and communities, generated from open metadata and rerunnable rule by rule.
+2. **Concept in context** rather than word or topic: the unit is the occurrence in its paragraph, coded for sense. Izutsu's semantic method becomes operational here, because the coding asks for the relational field of the word (beneficiary, speaker, motive), not its count.
+3. **A traceable hermeneutical circle:** every rate in a chart leads back to passages, and every passage to a volume and page (`passage_id` ↔ occurrences ↔ book ↔ author).
+4. **LLMs as coders under the researcher's control:** the model reads bounded, marked passages and answers in a fixed schema; its judgements are data that can be checked and recoded.
+5. **Provenance and comparability:** madhhab labels carry source and confidence, counts are normalised by book length, and text hashes guard against silent changes.
+
+---
+
+## Limits
+
+- **Dates are author death dates**, not dates of composition.
+- **OpenITI coverage is uneven**, thin after 1300 AH and shaped by its source libraries. A sparse bin reflects the archive, not necessarily the tradition.
+- **Genre and madhhab partly rest on library tags.** Where confidence is *low*, the label should not carry an argument alone. The Muʿtazila list is hand-made; check it before citing.
+- **Unvocalised verb forms are ambiguous.** يؤثر is both *yuʾthiru* (Form IV, to prefer) and *yuʾaththiru* (Form II, to affect); مؤثر likewise. Weak verbs (قال/يقول) need their forms typed directly.
+- **Root expansion is noisy** (*athar*, "trace, report", shares a root with *īthār*).
+- **LLM coding of classical Arabic must be validated** against a hand-coded sample before labels are used quantitatively.
+- **The sample is at most 10 books per 50 years**, chosen by stated rules. Results describe this sample, not the whole literature of a period.
+
+---
+
+## Licence
+
+Copyright © 2026 Anggi Azzuhri.
+
+Released under the **[PolyForm Noncommercial License 1.0.0](LICENSE.md)**: free for research, teaching, personal study and use by educational, public-research, charitable and government institutions, including modification and redistribution under the same terms. **Commercial use requires a separate licence**; the copyright can also be licensed exclusively or transferred. See [COMMERCIAL.md](COMMERCIAL.md).
+
+OpenITI texts and metadata are not included and keep their own licences.
+
+## Citation
+
+See `CITATION.cff`, or cite as:
+
+> Azzuhri, Anggi. 2026. *OpenITI concept search* (software, version 1.0.0). https://github.com/sunbulaga0204/openiti-concept-search
+
+## References
+
+- Lange, Christian, Maksim Abdul Latif, Yusuf Çelik, A. Melle Lyklema, Dafne E. van Kuppevelt and Janneke van der Zwaan. 2021. "Text Mining Islamic Law." *Islamic Law and Society* 28 (3): 234–281. https://doi.org/10.1163/15685195-bja10009
+- Çelik, Yusuf. 2021. "Islamicate Digital Humanities and Redefining the Hermeneutical Circle in the Age of Data Science." Talk, Program in Islamic Law, Harvard Law School, 19 October 2021.
+- Izutsu, Toshihiko. 1964. *God and Man in the Koran: Semantics of the Koranic Weltanschauung*. Tokyo: Keio Institute of Cultural and Linguistic Studies.
+- OpenITI (Open Islamicate Texts Initiative), metadata via `OpenITI/kitab-metadata-automation`.
