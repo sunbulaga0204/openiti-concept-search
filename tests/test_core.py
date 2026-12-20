@@ -120,7 +120,9 @@ def test_category_resolution():
     new = resolve_categories(category_rules={"akhlaq": {"tags": ["_AKHLAQ"], "titles": ["الأخلاق"]}})
     assert list(new) == ["tafsir", "law", "sufi", "akhlaq"] and new["akhlaq"]["titles"] == ["الاخلاق"]
     narrow = resolve_categories(["law"], {"law": {"titles": ["فتاوى"], "narrow": True}})["law"]
-    assert narrow["narrow"]["titles"] == ["فتاوي"] and narrow["titles"]  # built-in rule kept, new one required too
+    assert (
+        narrow["narrow"]["titles"] == ["فتاوي"] and narrow["titles"]
+    )  # built-in rule kept, new one required too
     replaced = resolve_categories(["law"], {"law": {"titles": ["فتاوى"]}})["law"]
     assert replaced["titles"] == ["فتاوي"] and replaced["narrow"] is None
     with pytest.raises(ValueError):
@@ -131,3 +133,27 @@ def test_folder_categories_filter(tmp_path, corpus):
     svc = Service(tmp_path / "home")
     r = run(svc, svc.start_selection("folder", opts={"path": str(corpus)}, categories=["law"]))
     assert r["n_docs"] == 1 and r["preview"][0]["title"] == "Kitab al-Wilaya"
+
+
+def test_report_is_cached(tmp_path, corpus):
+    svc = Service(tmp_path / "home")
+    sid = run(svc, svc.start_selection("folder", opts={"path": str(corpus)}))["selection_id"]
+    s = run(svc, svc.start_search(sid, "إيثار|~آثر|~استأثر"))
+    r1 = svc.report(s["search_id"])
+    assert not r1["cached"] and "Per 100 years" in r1["report"] and "per_10k" in r1["report"]
+    r2 = svc.report(s["search_id"])
+    assert r2["cached"] and r2["report"] == r1["report"]
+    assert svc.report(s["search_id"], refresh=True)["cached"] is False
+
+
+def test_network_builds(tmp_path):
+    from concept_search.network import build_network
+
+    passages = [{"text": "【الإيثار】 على النفس من الجود والكرم عند الصوفية"} for _ in range(12)]
+    passages += [{"text": "【الإيثار】 في الطعام والجود عند الفقراء"} for _ in range(8)]
+    vocab = {
+        "n_tokens": 100000,
+        "counts": {"الجود": 30, "الكرم": 20, "الصوفيه": 40, "الطعام": 50, "الفقراء": 30, "النفس": 500},
+    }
+    G, rows = build_network(passages, vocab, "إيثار", min_count=3, edge_min=3)
+    assert "جود" in G and G.has_edge("إيثار", "جود") and rows[0]["log_likelihood"] > 0

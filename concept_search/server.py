@@ -21,7 +21,7 @@ WAIT = 25  # seconds a tool waits for a job before returning its status (clients
 
 INSTRUCTIONS = """Search classical Arabic texts for a concept and read the passages.
 Workflow: (list_categories) -> select_books -> (find_forms) -> search -> make_passages -> get_batch (read and code the passages
-yourself) or export_passages (files for another LLM). Heavy steps are jobs: if a tool answers with
+yourself) or export_passages (files for another LLM); statistical_report for counts and rates; semantic_network only when asked. Heavy steps are jobs: if a tool answers with
 status 'running', call job_status with the job_id until it is 'done'. First use of OpenITI downloads
 about 60 MB of metadata, then only the books it selects."""
 
@@ -184,6 +184,37 @@ def get_batch(passages_id: str, batch_id: str) -> str:
 def export_passages(passages_id: str, folder: str | None = None) -> dict:
     """Write one Markdown file per 100 years, passage_map.csv, passages_full.csv and llm_instructions.md."""
     return svc.export(passages_id, folder)
+
+
+@mcp.tool()
+def statistical_report(search_id: str, passages_id: str | None = None, refresh: bool = False) -> dict:
+    """Hit statistics computed by the server and saved: per 100 years, category, madhhab, book (with rates per
+    10,000 words), match types and forms, plus passage counts if passages_id is given. A second call returns the
+    saved report without recomputing; use refresh=true after changes. Prefer this over counting hits yourself.
+    """
+    return svc.report(search_id, passages_id, refresh)
+
+
+@mcp.tool()
+def semantic_network(
+    passages_id: str,
+    group_by: str | None = None,
+    unit: str = "word",
+    keyword: str | None = None,
+    top_n: int = 40,
+    min_count: int = 5,
+    edge_min: int = 3,
+    keep_religious: bool = False,
+) -> dict:
+    """OPTIONAL: call only when the user asks for a semantic or co-occurrence network.
+    Builds a network around the keyword from the passages: collocates scored by log-likelihood against all
+    selected books, co-occurrence edges (PMI), clusters and bridging words; writes GEXF for Gephi and CSVs.
+    group_by: None, 'range' (per 100 years), 'madhhab' or 'category' for one network per group.
+    unit: 'word' (article stripped) or 'root' (ISRI root, merges more forms, noisier).
+    keep_religious: keep الله, تعالى, النبي, رسول as collocates (removed by default)."""
+    return _job(
+        svc.start_network(passages_id, group_by, unit, keyword, top_n, min_count, edge_min, keep_religious)
+    )
 
 
 @mcp.tool()

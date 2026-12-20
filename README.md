@@ -94,6 +94,8 @@ For Claude Code: `claude mcp add concept-search -- concept-search-mcp`. For Gemi
 | `make_passages` | filters the hits and builds passages (30/20 words by default, nearby hits merged, 【…】 marks) |
 | `get_batch` | Markdown of one batch of about 30 passages, to read and code in the conversation |
 | `export_passages` | the notebook's output files: one Markdown file per 100 years, `passage_map.csv`, `passages_full.csv`, `llm_instructions.md` |
+| `statistical_report` | counts and rates per 100 years, category, madhhab and book, match types and forms; saved, so asking again costs almost nothing |
+| `semantic_network` | optional, only on request: co-occurrence network of the keyword's collocates, per period or madhhab if you like; files for Gephi |
 | `job_status` | steps that take time (first metadata download, long searches) run as jobs; poll until `done` |
 
 **Categories.** By default `select_books` uses only the notebook's three categories: tafsir, law and sufi. You can also:
@@ -104,6 +106,10 @@ For Claude Code: `claude mcp add concept-search -- concept-search-mcp`. For Gemi
 - limit an existing one: `category_rules: {"law": {"titles": ["فتاوى", "نوازل"], "narrow": true}}` keeps only law books whose title or tags also match (without `narrow`, the given tags or titles replace the built-in ones).
 
 `category_quota` sets how many books per 50-year bin each category gets first (default: sufi 1, tafsir 2, law 2, any other 1). In plain language you can just ask, for example: *"Use law and hadith only, and limit law to fatwā collections."* For a folder of your own files, categories filter the `genres` column of `manifest.csv`.
+
+**Statistics without spending tokens.** `statistical_report` computes the tables on your computer and saves them (`report.md` plus CSVs). Rates are hits per 10,000 words of all selected books in a group, including books with no hits. A second call returns the saved report; pass `refresh` after changing the search.
+
+**Semantic network (optional).** `semantic_network` runs only when asked. From the passages it finds the words that occur near the keyword more often than in the selected books as a whole (log-likelihood), joins words that share passages (PMI), groups them into clusters (Louvain) and names bridging words (betweenness). `group_by` (`range`, `madhhab`, `category`) builds one network per group, for comparison across periods or schools. Output: `network_<group>.gexf` for Gephi, and nodes, edges and collocates CSVs. Read the clusters as leads: they reflect every sense the search caught. In the 401–600 AH test, for example, legal *athar/taʾthīr* clusters (najāsa, nikāḥ) sit beside an *īthār* cluster (khaṣāṣa, anfusahum), which is the أثر/يؤثر ambiguity made visible. Narrow the forms in `make_passages` first if you want only one sense.
 
 **Sources.** `openiti` (the notebook's rules) and `folder` (your own `.txt` or `.md` files, with an optional `manifest.csv`: `id,title,author,author_id,date,genres`). A source is a small adapter class (`concept_search/adapters/base.py`); the Arabic matching and the passage builder do not depend on where the text comes from.
 

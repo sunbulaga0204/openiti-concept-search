@@ -13,6 +13,8 @@ from pathlib import Path
 from .adapters import Folder, OpenITI, Rules
 from .arabic import apply_overrides, build_kw, discover_forms, find_hits, norm_tok
 from .model import Doc, bin_label
+from .network import STOP, STOP_LIGHT, build_network, read_vocab, summarize, write_network, write_vocab
+from .stats import build_report
 from .passages import (
     PassageConfig,
     assign_ids_and_batches,
@@ -254,7 +256,7 @@ class Service:
             rdir = self.home / "results" / rid
             rdir.mkdir(parents=True)
             counts = defaultdict(Counter)  # (range, keyword) -> match types
-            per_doc = {}
+            per_doc, doc_words, vocab = {}, {}, Counter()  # words per book and corpus frequencies (baselines)
             with open(rdir / "hits.jsonl", "w", encoding="utf-8") as fh:
                 for n, d in enumerate(docs, 1):
                     job["progress"] = f"{n}/{len(docs)} {d.title}"
@@ -281,6 +283,8 @@ class Service:
                             counts[(bin_label(d.date, 100), kw["spec"])][ty] += 1
                             tot += 1
                     per_doc[d.id] = tot
+                    doc_words[d.id] = len(P["toks"])
+                    vocab.update(t for t in P["ntoks"] if t)
                     del P
             summary = {
                 "search_id": rid,
@@ -301,11 +305,13 @@ class Service:
                         "use_root": use_root,
                         "exclude_forms": exclude_forms,
                         "extra_forms": extra_forms,
+                        "doc_words": doc_words,
                     },
                     ensure_ascii=False,
                     indent=1,
                 )
             )
+            write_vocab(rdir, vocab)
             return summary
 
         return self.submit("search", work)
@@ -458,3 +464,115 @@ class Service:
             "folder": str(out),
             "files": files + ["passage_map.csv", "passages_full.csv", "llm_instructions.md", "filter.json"],
         }
+
+    # ---------- statistical report (cached) ----------
+    def report(self, search_id, passages_id=None, refresh=False):
+        rdir = self.home / "results" / search_id
+        if not (rdir / "search.json").exists():
+            raise KeyError(f"unknown search {search_id}")
+        target = (self.home / "results" / passages_id) if passages_id else rdir
+        cached = target / "report.md"
+        if cached.exists() and not refresh:
+            return {"cached": True, "folder": str(target), "report": cached.read_text(encoding="utf-8")}
+        meta = json.loads((rdir / "search.json").read_text())
+        _, docs = self.load_selection(meta["selection_id"])
+        passages = self._load_passages(passages_id)[0] if passages_id else None
+        md, files = build_report(rdir, meta, docs, passages)
+        if passages_id:  # CSVs stay with the search; the report with passages goes to the passages folder
+            target.mkdir(exist_ok=True)
+        cached.write_text(md, encoding="utf-8")
+        return {
+            "cached": False,
+            "folder": str(target),
+            "csv_folder": str(rdir),
+            "files": files + ["report.md"],
+            "report": md,
+        }
+
+    # ---------- semantic network (optional) ----------
+    def _ensure_vocab(self, job, rdir, meta):
+        v = read_vocab(rdir)
+        if v:
+            return v
+        sel, docs = self.load_selection(meta["selection_id"])
+        ad = self.adapter(sel["source"], sel["opts"])
+        vocab = Counter()
+        for n, d in enumerate(docs, 1):
+            job["progress"] = f"word counts for the baseline {n}/{len(docs)} {d.title}"
+            P = ad.parse(d)
+            vocab.update(t for t in P["ntoks"] if t)
+            del P
+        write_vocab(rdir, vocab)
+        return read_vocab(rdir)
+
+    def start_network(
+        self,
+        passages_id,
+        group_by=None,
+        unit="word",
+        keyword=None,
+        top_n=40,
+        min_count=5,
+        edge_min=3,
+        keep_religious=False,
+    ):
+        def work(job):
+            passages, pmeta, pdir = self._load_passages(passages_id)
+            rdir = self.home / "results" / pmeta["search_id"]
+            smeta = json.loads((rdir / "search.json").read_text())
+            vocab = self._ensure_vocab(job, rdir, smeta)
+            _, docs = self.load_selection(smeta["selection_id"])
+            by_id = {d.id: d for d in docs}
+            stop = STOP - STOP_LIGHT if keep_religious else STOP
+            ps = [p for p in passages if not keyword or keyword in p["keywords"].split(",")]
+            label = keyword or smeta["keywords"].split(",")[0].split("|")[0].strip()
+
+            def group_of(p):
+                d = by_id.get(p["doc_id"])
+                if group_by == "range":
+                    return p["range"]
+                if group_by == "madhhab":
+                    return (d.extra.get("madhhab") if d else "") or "(n/a)"
+                if group_by == "category":
+                    return d.genres[0] if d and d.genres else "(none)"
+                return "all"
+
+            groups = defaultdict(list)
+            for p in ps:
+                groups[group_of(p)].append(p)
+            out_dir = pdir / "network"
+            parts = [
+                f"# Semantic network: {label}",
+                f"unit: {unit} | collocates scored by log-likelihood against all {vocab['n_tokens']:,} words of the "
+                f"selected books | top {top_n} per network | co-occurrence edges: PMI > 0 in at least {edge_min} passages",
+                "Function words and stock formulas are removed; marked keyword occurrences are the centre node.",
+                "",
+            ]
+            stats = {}
+            job["progress"] = "building networks"
+            for g in sorted(groups):
+                if len(groups[g]) < 10:
+                    parts.append(f"### {g}\nskipped: only {len(groups[g])} passages\n")
+                    continue
+                G, rows = build_network(groups[g], vocab, label, unit, top_n, min_count, edge_min, stop)
+                tag = g.replace("/", "_").replace(" ", "_")
+                write_network(G, rows, out_dir, tag)
+                parts.append(summarize(G, rows, f"{g} ({len(groups[g])} passages)") + "\n")
+                stats[g] = {
+                    "passages": len(groups[g]),
+                    "nodes": G.number_of_nodes(),
+                    "edges": G.number_of_edges(),
+                }
+            if group_by and len(stats) > 1:
+                parts.append("Compare the clusters across groups to see how the semantic field shifts.")
+            md = "\n".join(parts)
+            (out_dir).mkdir(parents=True, exist_ok=True)
+            (out_dir / "network_summary.md").write_text(md, encoding="utf-8")
+            return {
+                "folder": str(out_dir),
+                "networks": stats,
+                "summary": md,
+                "files": "network_<group>.gexf (open in Gephi), nodes_/edges_/collocates_<group>.csv, network_summary.md",
+            }
+
+        return self.submit("network", work)

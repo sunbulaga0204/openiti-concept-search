@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "concept-search",
   "display_name": "Concept Search (Arabic corpora)",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Search classical Arabic texts (OpenITI or your own files) for a concept and read the passages with Claude.",
   "long_description": "Select tafsir, law and Sufi books from OpenITI in 200-year blocks, find every form of a keyword (including verb forms), and build short passages with the keyword marked, ready for Claude to read and code. Everything runs on your computer; texts are downloaded once into a cache folder. The first run downloads about 60 MB of metadata. Also works on your own folder of .txt or .md files.",
   "author": {
@@ -74,6 +74,14 @@
     {
       "name": "export_passages",
       "description": "Write Markdown and CSV files of the passages."
+    },
+    {
+      "name": "statistical_report",
+      "description": "Saved hit statistics per period, category, madhhab and book."
+    },
+    {
+      "name": "semantic_network",
+      "description": "Optional co-occurrence network of the keyword (Gephi files)."
     },
     {
       "name": "job_status",

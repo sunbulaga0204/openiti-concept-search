@@ -5,4 +5,4 @@ into uniform documents and parsed texts; everything else (Arabic matching, passa
 the MCP tools) works on those.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
