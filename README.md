@@ -73,13 +73,15 @@ Free Colab is enough (about 12 GB RAM; the largest selected text peaks near 2.5 
 
 The same engine also runs as an [MCP](https://modelcontextprotocol.io) server on your own computer, so an assistant can select books, search and read passages in one conversation. Nothing is hosted: the texts it needs are downloaded once into a cache folder on your machine (`~/.concept_search`, or the folder in `CONCEPT_SEARCH_HOME`) and reused.
 
-**Install** (needs Python 3.10+): `pip install git+https://github.com/sunbulaga0204/openiti-concept-search`, then add the server to your client. For Claude Desktop, in `claude_desktop_config.json`:
+**One-click install in Claude Desktop (no terminal).** Download `concept-search.mcpb` from the [Releases](https://github.com/sunbulaga0204/openiti-concept-search/releases) page, open Claude Desktop, go to **Settings → Extensions**, drag the file in and choose **Install**. The first start downloads Python and the packages once; the first OpenITI search downloads about 60 MB of metadata and then only the books it selects. Then just describe what you want: *"Select tafsir and law books from 400 to 800 AH, show me the forms of īthār including its verbs, then give me the passages."* To build the file yourself: `npm install -g @anthropic-ai/mcpb`, then `packaging/mcpb/build.sh`.
+
+**Other clients and command-line install.** Any client that runs a local (stdio) MCP server can use it, for example Claude Code or Gemini CLI. ChatGPT only connects to remote servers over HTTPS, so it cannot load this local server. Install (needs Python 3.10+): `pip install git+https://github.com/sunbulaga0204/openiti-concept-search`, then add the server to your client. For Claude Desktop, in `claude_desktop_config.json`:
 
 ```json
 {"mcpServers": {"concept-search": {"command": "concept-search-mcp"}}}
 ```
 
-For Claude Code: `claude mcp add concept-search -- concept-search-mcp`.
+For Claude Code: `claude mcp add concept-search -- concept-search-mcp`. For Gemini CLI, add the same `command` under `mcpServers` in `~/.gemini/settings.json`.
 
 **Tools**
 

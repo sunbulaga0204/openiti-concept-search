@@ -14,7 +14,7 @@ except ImportError:  # mcp 2.x
 
 from .service import Service
 
-HOME = Path(os.environ.get("CONCEPT_SEARCH_HOME", "~/.concept_search")).expanduser()
+HOME = Path(os.environ.get("CONCEPT_SEARCH_HOME") or "~/.concept_search").expanduser()  # empty value = default
 WAIT = 25  # seconds a tool waits for a job before returning its status (clients time out near 60 s)
 
 INSTRUCTIONS = """Search classical Arabic texts for a concept and read the passages.

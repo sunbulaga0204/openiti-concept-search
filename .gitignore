@@ -19,3 +19,5 @@ build/
 dist/
 *.egg-info/
 .pytest_cache/
+packaging/mcpb/src/concept_search/
+packaging/mcpb/LICENSE.md
