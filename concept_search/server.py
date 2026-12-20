@@ -1,0 +1,173 @@
+"""MCP server (stdio). Run with ``concept-search-mcp`` or ``python -m concept_search``.
+
+Everything heavy runs on the user's own computer, in one background worker, and the files it
+downloads stay in a cache folder (``CONCEPT_SEARCH_HOME``, default ``~/.concept_search``).
+"""
+
+import os
+from pathlib import Path
+
+try:  # mcp 1.x
+    from mcp.server.fastmcp import FastMCP
+except ImportError:  # mcp 2.x
+    from mcp.server.mcpserver import MCPServer as FastMCP
+
+from .service import Service
+
+HOME = Path(os.environ.get("CONCEPT_SEARCH_HOME", "~/.concept_search")).expanduser()
+WAIT = 25  # seconds a tool waits for a job before returning its status (clients time out near 60 s)
+
+INSTRUCTIONS = """Search classical Arabic texts for a concept and read the passages.
+Workflow: select_books -> (find_forms) -> search -> make_passages -> get_batch (read and code the passages
+yourself) or export_passages (files for another LLM). Heavy steps are jobs: if a tool answers with
+status 'running', call job_status with the job_id until it is 'done'. First use of OpenITI downloads
+about 60 MB of metadata, then only the books it selects."""
+
+mcp = FastMCP("concept-search", instructions=INSTRUCTIONS)
+svc = Service(HOME)
+
+
+def _job(jid, wait=WAIT):
+    j = svc.job(jid, wait=wait)
+    out = {"job_id": jid, "status": j["status"]}
+    if j["status"] in ("queued", "running"):
+        out["progress"] = j.get("progress", "")
+        out["next"] = "call job_status with this job_id"
+    elif j["status"] == "error":
+        out["error"] = j["error"]
+    else:
+        out["result"] = j["result"]
+    return out
+
+
+@mcp.tool()
+def list_sources() -> dict:
+    """Corpora this server can read, and where its cache lives."""
+    return {"sources": svc.sources(), "cache_folder": str(HOME)}
+
+
+@mcp.tool()
+def select_books(
+    source: str = "openiti",
+    died: str | None = None,
+    genres: list[str] | None = None,
+    per_bin: int | None = None,
+    folder_path: str | None = None,
+    use_wikidata: bool = True,
+    max_per_madhhab: int | None = None,
+    max_per_author: int | None = None,
+) -> dict:
+    """Choose the books to search.
+
+    source: 'openiti' (genre-balanced sample per 50-year bin of author death date) or 'folder'
+    (your own .txt/.md files in folder_path).
+    died: optional range of the author's death year AH in 200-year blocks, e.g. '400-1200', or '401'.
+    genres: subset of tafsir, law, sufi (openiti only). per_bin, max_per_madhhab, max_per_author change the rules.
+    """
+    opts = {}
+    if source == "openiti":
+        rules = {"use_wikidata": use_wikidata}
+        for k, v in (("max_per_madhhab", max_per_madhhab), ("max_per_author", max_per_author)):
+            if v is not None:
+                rules[k] = v
+        opts["rules"] = rules
+    elif source == "folder":
+        opts["path"] = folder_path
+    return _job(svc.start_selection(source, died=died, genres=genres, opts=opts, per_bin=per_bin))
+
+
+@mcp.tool()
+def show_selection(selection_id: str, offset: int = 0, limit: int = 50) -> dict:
+    """List the books of a selection (title, author, death year, madhhab, affiliations)."""
+    return svc.show_selection(selection_id, offset, limit)
+
+
+@mcp.tool()
+def find_forms(selection_id: str, keywords: str, use_root: bool = True) -> dict:
+    """Which word forms the keywords match in the selected books, with counts.
+
+    keywords: comma-separated. 'ولاية|والي' = alternative forms; 'أهل الحل والعقد' = phrase;
+    'إيثار|~آثر' = '~' marks a verb, so its imperfect and participles are searched too.
+    Check the forms before searching: unvocalised يؤثر is Form IV 'to prefer' or Form II 'to affect'.
+    """
+    return _job(svc.start_forms(selection_id, keywords, use_root))
+
+
+@mcp.tool()
+def search(
+    selection_id: str,
+    keywords: str,
+    use_root: bool = True,
+    exclude_forms: dict[str, list[str]] | None = None,
+    extra_forms: dict[str, list[str]] | None = None,
+) -> dict:
+    """Search every selected book; stores hit locations (no text yet). exclude_forms/extra_forms map a keyword
+    spec to forms to drop or add. Returns hit counts per 100 years and keyword."""
+    return _job(svc.start_search(selection_id, keywords, use_root, exclude_forms, extra_forms))
+
+
+@mcp.tool()
+def make_passages(
+    search_id: str,
+    died: str | None = None,
+    madhhab: list[str] | None = None,
+    genre: list[str] | None = None,
+    affil: list[str] | None = None,
+    author: list[str] | None = None,
+    book: list[str] | None = None,
+    keyword: list[str] | None = None,
+    match_type: list[str] | None = None,
+    form: list[str] | None = None,
+    noform: list[str] | None = None,
+    cap_words: int = 30,
+    min_words: int = 20,
+    name: str = "passages",
+) -> dict:
+    """Filter the hits and build passages: the surrounding paragraph (at most cap_words each side, at least
+    min_words), nearby hits merged, each occurrence marked 【…】. match_type: exact, clitic, imperfect,
+    participle, root, phrase. form keeps only these forms; noform drops them. died e.g. '801-1200'."""
+    filters = {
+        k: v
+        for k, v in dict(
+            died=died,
+            madhhab=madhhab,
+            genre=genre,
+            affil=affil,
+            author=author,
+            book=book,
+            keyword=keyword,
+            match_type=match_type,
+            form=form,
+            noform=noform,
+        ).items()
+        if v
+    }
+    return _job(
+        svc.start_passages(search_id, filters, {"cap_words": cap_words, "min_words": min_words}, name)
+    )
+
+
+@mcp.tool()
+def get_batch(passages_id: str, batch_id: str) -> str:
+    """Markdown of one batch of passages (about 30 passages), e.g. batch_id '0801-0900-B01'."""
+    return svc.get_batch(passages_id, batch_id)
+
+
+@mcp.tool()
+def export_passages(passages_id: str, folder: str | None = None) -> dict:
+    """Write one Markdown file per 100 years, passage_map.csv, passages_full.csv and llm_instructions.md."""
+    return svc.export(passages_id, folder)
+
+
+@mcp.tool()
+def job_status(job_id: str, wait_seconds: int = WAIT) -> dict:
+    """Status and result of a job started by another tool."""
+    return _job(job_id, wait=min(wait_seconds, 55))
+
+
+def main():
+    mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()

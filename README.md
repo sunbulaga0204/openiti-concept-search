@@ -17,6 +17,8 @@ The aim is not to replace reading. The notebook decides, transparently and repro
 |---|---|
 | `openiti_concept_search.ipynb` | The notebook. Open it in Colab with the badge above. |
 | `openiti_concept_search.py` | The same code as a plain Python file in cell (`# %%`) format, for reading, diffing or running in VS Code/Jupyter. |
+| `concept_search/`, `pyproject.toml` | The MCP server and the engine behind it (see "MCP server" below). |
+| `tests/` | Tests for the engine and server flow (`pytest`, no network needed). |
 | `requirements.txt` | Packages, if you run it outside Colab. |
 | `LICENSE.md`, `COMMERCIAL.md` | Licence terms and how to obtain commercial rights. |
 | `CITATION.cff` | How to cite this software. |
@@ -66,6 +68,36 @@ OpenITI metadata ──► candidate pool ──► madhhab & affiliation ──
 Free Colab is enough (about 12 GB RAM; the largest selected text peaks near 2.5 GB when parsed).
 
 ---
+
+## MCP server (use it from Claude Desktop or Claude Code)
+
+The same engine also runs as an [MCP](https://modelcontextprotocol.io) server on your own computer, so an assistant can select books, search and read passages in one conversation. Nothing is hosted: the texts it needs are downloaded once into a cache folder on your machine (`~/.concept_search`, or the folder in `CONCEPT_SEARCH_HOME`) and reused.
+
+**Install** (needs Python 3.10+): `pip install git+https://github.com/sunbulaga0204/openiti-concept-search`, then add the server to your client. For Claude Desktop, in `claude_desktop_config.json`:
+
+```json
+{"mcpServers": {"concept-search": {"command": "concept-search-mcp"}}}
+```
+
+For Claude Code: `claude mcp add concept-search -- concept-search-mcp`.
+
+**Tools**
+
+| Tool | What it does |
+|---|---|
+| `select_books` | the notebook's selection (genre quotas, madhhab caps, magnum opus) for a 200-year range, or your own folder |
+| `find_forms` | which word forms your keywords match, with counts (check verb forms here) |
+| `search` | stores hit locations for every selected book |
+| `make_passages` | filters the hits and builds passages (30/20 words by default, nearby hits merged, 【…】 marks) |
+| `get_batch` | Markdown of one batch of about 30 passages, to read and code in the conversation |
+| `export_passages` | the notebook's output files: one Markdown file per 100 years, `passage_map.csv`, `passages_full.csv`, `llm_instructions.md` |
+| `job_status` | steps that take time (first metadata download, long searches) run as jobs; poll until `done` |
+
+**Sources.** `openiti` (the notebook's rules) and `folder` (your own `.txt` or `.md` files, with an optional `manifest.csv`: `id,title,author,author_id,date,genres`). A source is a small adapter class (`concept_search/adapters/base.py`); the Arabic matching and the passage builder do not depend on where the text comes from.
+
+**Same results as the notebook.** On the 401–600 AH test the server finds the same 40 books and the same hits per match type, and builds the same 7,485 passages with identical text, spans and ids. Selection ran without Wikidata in that comparison; with Wikidata, madhhab labels (and so the caps) can differ.
+
+**Not yet in the server:** the cited-works scan (title mentions) and the label import of Cell 10; use the notebook for those.
 
 ## What this adds to *Text Mining Islamic Law* (Lange, Çelik et al. 2021)
 

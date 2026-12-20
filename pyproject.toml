@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "concept-search-mcp"
+version = "0.1.0"
+description = "MCP server for concept and keyword search in classical Arabic corpora (OpenITI or your own files). Runs locally."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE.md" }
+authors = [{ name = "Anggi Azzuhri" }]
+dependencies = ["mcp>=1.2", "nltk", "numpy", "pandas", "pyyaml", "requests"]
+
+[project.scripts]
+concept-search-mcp = "concept_search.server:main"
+
+[tool.setuptools.packages.find]
+include = ["concept_search*"]
