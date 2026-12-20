@@ -106,7 +106,37 @@ class Service:
         raise KeyError(f"unknown job {jid}")
 
     # ---------- selection ----------
-    def start_selection(self, source, died=None, genres=None, opts=None, **filters):
+    def categories(self):
+        from .adapters import openiti_data as D
+
+        out = {"default": D.DEFAULT_CATEGORIES, "built_in": {}, "presets": {}}
+        for g in D.GENRE_TAG:
+            out["built_in"][g] = {"tags": D.GENRE_TAG[g], "titles": D.GENRE_TITLE.get(g, [])}
+        for g, p in D.PRESET_CATEGORIES.items():
+            out["presets"][g] = {"label": p["label"], "tags": p["tags"], "titles": p["titles"]}
+        out["how_to"] = (
+            "categories=['tafsir','hadith'] picks categories (default: tafsir, law, sufi). "
+            "category_rules={'akhlaq': {'tags': ['_AKHLAQ'], 'titles': ['الاخلاق','ادب النفس']}} defines a new one. "
+            "category_rules={'law': {'titles': ['فتاوي','نوازل'], 'narrow': true}} limits an existing one to books that "
+            "also match these words; without narrow, given tags/titles replace the built-in ones. "
+            "match='title' or 'tag' uses only one kind of evidence. category_quota={'hadith': 2} sets books per 50-year bin "
+            "filled first. For the folder source, categories filter the manifest's genres column."
+        )
+        return out
+
+    def start_selection(
+        self,
+        source,
+        died=None,
+        genres=None,
+        opts=None,
+        categories=None,
+        category_rules=None,
+        category_quota=None,
+        **filters,
+    ):
+        categories = categories or genres
+
         def work(job):
             ad = self.adapter(source, opts)
             job["progress"] = (
@@ -114,7 +144,13 @@ class Service:
                 if source == "openiti"
                 else "listing files"
             )
-            docs = ad.list_docs(died=died, genres=genres, **filters)
+            docs = ad.list_docs(
+                died=died,
+                categories=categories,
+                category_rules=category_rules,
+                category_quota=category_quota,
+                **filters,
+            )
             sid = new_id("sel")
             notes = getattr(ad, "last_selection_notes", {})
             (self.home / "selections" / f"{sid}.json").write_text(

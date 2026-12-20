@@ -109,3 +109,25 @@ def test_changed_text_is_not_silently_used(tmp_path, corpus):
     (corpus / "a.txt").write_text(TEXT_A + "زيادة\n", encoding="utf-8")  # edited after the search
     p = run(svc, svc.start_passages(s["search_id"]))
     assert p["skipped"].get("text_changed_since_search", 0) > 0
+
+
+def test_category_resolution():
+    from concept_search.adapters.openiti import resolve_categories
+
+    assert list(resolve_categories()) == ["tafsir", "law", "sufi"]  # default: only the built-in three
+    assert list(resolve_categories(["law"])) == ["law"]  # subset
+    assert "hadith" in resolve_categories(["tafsir", "hadith"])  # preset by name
+    new = resolve_categories(category_rules={"akhlaq": {"tags": ["_AKHLAQ"], "titles": ["الأخلاق"]}})
+    assert list(new) == ["tafsir", "law", "sufi", "akhlaq"] and new["akhlaq"]["titles"] == ["الاخلاق"]
+    narrow = resolve_categories(["law"], {"law": {"titles": ["فتاوى"], "narrow": True}})["law"]
+    assert narrow["narrow"]["titles"] == ["فتاوي"] and narrow["titles"]  # built-in rule kept, new one required too
+    replaced = resolve_categories(["law"], {"law": {"titles": ["فتاوى"]}})["law"]
+    assert replaced["titles"] == ["فتاوي"] and replaced["narrow"] is None
+    with pytest.raises(ValueError):
+        resolve_categories(["poetry"])  # unknown name without rules
+
+
+def test_folder_categories_filter(tmp_path, corpus):
+    svc = Service(tmp_path / "home")
+    r = run(svc, svc.start_selection("folder", opts={"path": str(corpus)}, categories=["law"]))
+    assert r["n_docs"] == 1 and r["preview"][0]["title"] == "Kitab al-Wilaya"

@@ -14,11 +14,13 @@ except ImportError:  # mcp 2.x
 
 from .service import Service
 
-HOME = Path(os.environ.get("CONCEPT_SEARCH_HOME") or "~/.concept_search").expanduser()  # empty value = default
+HOME = Path(
+    os.environ.get("CONCEPT_SEARCH_HOME") or "~/.concept_search"
+).expanduser()  # empty value = default
 WAIT = 25  # seconds a tool waits for a job before returning its status (clients time out near 60 s)
 
 INSTRUCTIONS = """Search classical Arabic texts for a concept and read the passages.
-Workflow: select_books -> (find_forms) -> search -> make_passages -> get_batch (read and code the passages
+Workflow: (list_categories) -> select_books -> (find_forms) -> search -> make_passages -> get_batch (read and code the passages
 yourself) or export_passages (files for another LLM). Heavy steps are jobs: if a tool answers with
 status 'running', call job_status with the job_id until it is 'done'. First use of OpenITI downloads
 about 60 MB of metadata, then only the books it selects."""
@@ -47,10 +49,18 @@ def list_sources() -> dict:
 
 
 @mcp.tool()
+def list_categories() -> dict:
+    """Categories select_books understands: the default three, presets, and how to define or limit your own."""
+    return svc.categories()
+
+
+@mcp.tool()
 def select_books(
     source: str = "openiti",
     died: str | None = None,
-    genres: list[str] | None = None,
+    categories: list[str] | None = None,
+    category_rules: dict[str, dict] | None = None,
+    category_quota: dict[str, int] | None = None,
     per_bin: int | None = None,
     folder_path: str | None = None,
     use_wikidata: bool = True,
@@ -59,10 +69,17 @@ def select_books(
 ) -> dict:
     """Choose the books to search.
 
-    source: 'openiti' (genre-balanced sample per 50-year bin of author death date) or 'folder'
-    (your own .txt/.md files in folder_path).
-    died: optional range of the author's death year AH in 200-year blocks, e.g. '400-1200', or '401'.
-    genres: subset of tafsir, law, sufi (openiti only). per_bin, max_per_madhhab, max_per_author change the rules.
+    source: 'openiti' (sample per 50-year bin of author death date) or 'folder' (your .txt/.md files in folder_path).
+    died: optional range of death year AH in 200-year blocks, e.g. '400-1200' or '401'.
+    categories: which kinds of book. Default (empty) = only tafsir, law, sufi. Add presets by name
+      (hadith, kalam, usul, history, biography, adab, lugha) or pick a subset, e.g. ['law'].
+    category_rules: define a new category or limit an existing one, per name:
+      {"tags": [OpenITI tag text], "titles": [Arabic title words or phrases], "exclude_titles": [...],
+       "match": "any"|"tag"|"title", "narrow": true|false}.
+      New name = new category. Existing name + narrow=true = keep only its books that also match these
+      tags/titles; existing name without narrow = these tags/titles replace the built-in ones.
+    category_quota: books per bin filled first for each category (default sufi 1, tafsir 2, law 2, others 1).
+    per_bin, max_per_madhhab, max_per_author change the other selection rules. Call list_categories to see rules.
     """
     opts = {}
     if source == "openiti":
@@ -73,7 +90,17 @@ def select_books(
         opts["rules"] = rules
     elif source == "folder":
         opts["path"] = folder_path
-    return _job(svc.start_selection(source, died=died, genres=genres, opts=opts, per_bin=per_bin))
+    return _job(
+        svc.start_selection(
+            source,
+            died=died,
+            opts=opts,
+            per_bin=per_bin,
+            categories=categories,
+            category_rules=category_rules,
+            category_quota=category_quota,
+        )
+    )
 
 
 @mcp.tool()

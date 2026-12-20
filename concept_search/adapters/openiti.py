@@ -72,6 +72,81 @@ def scan(text, patterns):
     return [name for name, p in patterns if re.search(p, t)]
 
 
+def _norm_title_terms(terms):
+    out = []
+    for t in terms or []:
+        n = " ".join(norm_tok(w) for w in norm(t).split() if norm_tok(w))
+        if n:
+            out.append(n)
+    return out
+
+
+def _tag_regex(tags):
+    """User tags are plain text (any part of a tag counts); they are escaped and joined."""
+    if isinstance(tags, str):
+        tags = [tags]
+    return "|".join(re.escape(t.strip()) for t in tags or [] if t.strip())
+
+
+def resolve_categories(categories=None, category_rules=None):
+    """Turn the user's choice into {name: rule}.
+
+    categories: names to use. None = the defaults (tafsir, law, sufi). Built-in names and presets
+    (hadith, kalam, usul, history, biography, adab, lugha) need no rules.
+    category_rules: {name: {"tags": [...], "titles": [...], "exclude_titles": [...],
+                             "match": "any"|"tag"|"title", "narrow": bool}}
+      - a new name defines a new category (and is added to the selection);
+      - an existing name with narrow=false (default) REPLACES its built-in tags/titles where given;
+      - narrow=true keeps the built-in rule and ALSO requires the new one (limits the category).
+    """
+    rules_in = category_rules or {}
+    names = list(categories) if categories else list(D.DEFAULT_CATEGORIES)
+    for n in rules_in:
+        if n not in names:
+            names.append(n)
+    out = {}
+    for n in names:
+        if n in D.GENRE_TAG:
+            base = {
+                "tags": D.GENRE_TAG[n],
+                "titles": list(D.GENRE_TITLE.get(n, [])),
+                "exclude_titles": list(D.GENRE_TITLE_EXCLUDE.get(n, [])),
+                "builtin": True,
+            }
+        elif n in D.PRESET_CATEGORIES:
+            p = D.PRESET_CATEGORIES[n]
+            base = {
+                "tags": p["tags"],
+                "titles": _norm_title_terms(p["titles"]),
+                "exclude_titles": [],
+                "builtin": True,
+            }
+        elif n in rules_in:
+            base = {"tags": "", "titles": [], "exclude_titles": [], "builtin": False}
+        else:
+            known = list(D.GENRE_TAG) + list(D.PRESET_CATEGORIES)
+            raise ValueError(f"unknown category {n!r}: use one of {known}, or define it in category_rules")
+        rule = {**base, "match": "any", "narrow": None}
+        u = rules_in.get(n)
+        if u:
+            new = {
+                "tags": _tag_regex(u.get("tags")) if u.get("tags") else "",
+                "titles": _norm_title_terms(u.get("titles")),
+                "exclude_titles": _norm_title_terms(u.get("exclude_titles")),
+            }
+            rule["match"] = u.get("match", "any")
+            if u.get("narrow") and base["builtin"]:
+                rule["narrow"] = new
+                rule["exclude_titles"] = base["exclude_titles"] + new["exclude_titles"]
+            else:
+                for k in ("tags", "titles"):
+                    if new[k] or not base["builtin"]:
+                        rule[k] = new[k]
+                rule["exclude_titles"] = base["exclude_titles"] + new["exclude_titles"]
+        out[n] = rule
+    return out
+
+
 def fetch(url, dest, tries=4):
     dest.parent.mkdir(parents=True, exist_ok=True)
     for i in range(tries):
@@ -248,7 +323,7 @@ class OpenITI(Adapter):
         self._loaded = True
 
     # ---- candidate pool (Cell 4) ----
-    def _pool(self, blocks):
+    def _pool(self, blocks, cats):
         r = self.rules
         v = self.V.rename(columns={"versionUri": "version_uri"}).copy()
         v["author_uri"] = v["book"].str.split(".").str[0]
@@ -269,22 +344,44 @@ class OpenITI(Adapter):
         )
         excluded_title = titles.map(lambda t: title_has(t, D.GENRE_EXCLUDE))
         lexicon = tags.str.contains(D.GENRE_TAG_BLOCK)
-        for g in D.GENRE_TAG:
-            by_tag = tags.str.contains(D.GENRE_TAG[g]) & ~tags.str.contains(r"أحلام")
+
+        def match(rule, g):
+            by_tag = (
+                tags.str.contains(rule["tags"]) & ~tags.str.contains(r"أحلام")
+                if rule["tags"]
+                else tags.map(lambda _: False)
+            )
             if g == "law":
                 by_tag &= ~lexicon
-            by_title = titles.map(lambda t, g=g: title_has(t, D.GENRE_TITLE[g])) & ~excluded_title
-            if g in D.GENRE_TITLE_EXCLUDE:
-                bad = titles.map(lambda t, g=g: title_has(t, D.GENRE_TITLE_EXCLUDE[g]))
+            by_title = (
+                titles.map(lambda t: title_has(t, rule["titles"])) & ~excluded_title
+                if rule["titles"]
+                else titles.map(lambda _: False)
+            )
+            if rule["match"] == "tag":
+                by_title = by_title & False
+            elif rule["match"] == "title":
+                by_tag = by_tag & False
+            return by_tag, by_title
+
+        for g, rule in cats.items():
+            by_tag, by_title = match(rule, g)
+            if rule["exclude_titles"]:
+                bad = titles.map(lambda t, r=rule: title_has(t, r["exclude_titles"]))
                 by_title &= ~bad
                 by_tag &= ~bad
-            base[g] = by_tag | by_title
+            hit = by_tag | by_title
+            if rule["narrow"]:
+                nr = {**rule["narrow"], "match": rule["match"]}
+                nt, nti = match(nr, g)
+                hit &= nt | nti
+            base[g] = hit
             base[g + "_src"] = (
                 by_tag.map({True: "tag", False: ""}) + by_title.map({True: "+title", False: ""})
             ).str.strip("+")
-        pool = base[base[list(D.GENRE_TAG)].any(axis=1)].copy()
+        pool = base[base[list(cats)].any(axis=1)].copy()
         pool = pool[pool.date.map(lambda y: in_blocks(y, blocks))]
-        pool["genres"] = pool.apply(lambda row: [g for g in D.GENRE_TAG if row[g]], axis=1)
+        pool["genres"] = pool.apply(lambda row: [g for g in cats if row[g]], axis=1)
         nver = v.groupby("book").size()
         pool["n_versions"] = pool.book.map(nver).fillna(1).astype(int)
         presence = v[v.status == "pri"].groupby("author_uri").size()
@@ -411,7 +508,7 @@ class OpenITI(Adapter):
             madh[rec["madhhab"]] += 1
             per_auth[rec["author_uri"]] += 1
 
-        for gen, q in r.genre_quota.items():
+        for gen, q in self.quota.items():
             have = sum(gen in c["genres"] for c in chosen)
             for a in order:
                 if have >= q or len(chosen) >= per_bin:
@@ -439,14 +536,38 @@ class OpenITI(Adapter):
             )
         return chosen, why
 
-    def list_docs(self, died=None, genres=None, per_bin=None, **_):
-        """Select books. ``died``: range spec (see ``parse_range``); ``genres``: subset of tafsir/law/sufi."""
+    def list_docs(
+        self,
+        died=None,
+        categories=None,
+        category_rules=None,
+        category_quota=None,
+        per_bin=None,
+        genres=None,
+        **_,
+    ):
+        """Select books.
+
+        died: range spec (see ``parse_range``). categories / category_rules: see ``resolve_categories``
+        (``genres`` is accepted as an old name for ``categories``). category_quota: {name: books per bin
+        filled first}; default 1 for sufi and 2 for tafsir and law when chosen, 1 for any other category.
+        """
         self._load()
         blocks = parse_range(died)
-        pool, excluded, v = self._pool(blocks)
-        if genres:
-            keep = [g for g in genres if g in D.GENRE_TAG]
-            pool = pool[pool.apply(lambda row: any(g in row.genres for g in keep), axis=1)]
+        cats = resolve_categories(categories or genres, category_rules)
+        default_q = {**{g: 1 for g in cats}, **{g: q for g, q in self.rules.genre_quota.items() if g in cats}}
+        order = [g for g in self.rules.genre_quota if g in cats] + [
+            g for g in cats if g not in self.rules.genre_quota
+        ]
+        self.quota = {
+            g: int((category_quota or {}).get(g, default_q[g])) for g in order
+        }  # notebook order first
+        pool, excluded, v = self._pool(blocks, cats)
+        self.last_categories = {
+            g: {k: r[k] for k in ("tags", "titles", "exclude_titles", "match")}
+            | ({"narrow": r["narrow"]} if r["narrow"] else {})
+            for g, r in cats.items()
+        }
         info = self._author_info(sorted(pool.author_uri.unique()), v)
         pool["madhhab"] = pool.author_uri.map(lambda a: info[a]["madhhab"])
         docs, shortfalls = [], {}
@@ -491,7 +612,13 @@ class OpenITI(Adapter):
                         },
                     )
                 )
-        self.last_selection_notes = {"excluded": excluded, "shortfalls": shortfalls}
+        self.last_selection_notes = {
+            "excluded": excluded,
+            "shortfalls": shortfalls,
+            "categories": list(cats),
+            "quota_per_bin": self.quota,
+            "pool_by_category": {g: int(pool[g].sum()) for g in cats},
+        }
         return docs
 
     # ---- fetch and parse (Cell 7) ----

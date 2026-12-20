@@ -123,3 +123,69 @@ TAG_MADH = [
     ),
 ]
 # Shia@ library categories are reading lists (al-Zamakhsharī's Kashshāf sits in 'تفسير عند الشيعة'): only fiqh/ʿaqīda lists count
+
+
+# ---- categories ----
+# The three built-in categories above are the default selection. The presets below are
+# off unless the user asks for them by name. Each category: 'tags' (regex on OpenITI
+# library tags) and 'titles' (whole words or phrases in normalised Arabic titles).
+DEFAULT_CATEGORIES = ["tafsir", "law", "sufi"]
+PRESET_CATEGORIES = {
+    "hadith": {
+        "label": "Hadith collections and hadith sciences",
+        "tags": r"_HADITH|GAL@hadith|متون الحديث|الأجزاء الحديثية|أجزاء حديثية|كتب الحديث|_MUSTALAHAT",
+        "titles": [
+            "الحديث",
+            "صحيح",
+            "سنن",
+            "مسند",
+            "الموطا",
+            "مصنف",
+            "جامع",
+            "مستدرك",
+            "الاربعين",
+            "علل",
+            "مصطلح",
+        ],
+    },
+    "kalam": {
+        "label": "Creed and theology (ʿaqīda, kalām, firaq)",
+        "tags": r"_CAQAID|_MILAL|العقيدة|العقائد|الملل",
+        "titles": [
+            "عقيده",
+            "العقائد",
+            "الاعتقاد",
+            "التوحيد",
+            "الملل",
+            "النحل",
+            "الفرق",
+            "اصول الدين",
+            "الكلام",
+        ],
+    },
+    "usul": {
+        "label": "Legal theory (uṣūl al-fiqh)",
+        "tags": r"_USUL|أصول الفقه",
+        "titles": ["اصول الفقه", "المستصفي", "الرساله", "المحصول", "البرهان في اصول", "الموافقات"],
+    },
+    "history": {
+        "label": "History and chronicles",
+        "tags": r"_TARIKH|GAL@history|GAL@historiography|التاريخ",
+        "titles": ["تاريخ", "التاريخ", "الكامل في التاريخ", "البدايه والنهايه", "المنتظم", "الخطط"],
+    },
+    "biography": {
+        "label": "Biographical dictionaries (tarājim, ṭabaqāt)",
+        "tags": r"_TARAJIM|_TABAQAT|التراجم والطبقات",
+        "titles": ["طبقات", "تراجم", "ترجمه", "سير", "وفيات", "الاعيان", "الاعلام", "الكني"],
+    },
+    "adab": {
+        "label": "Adab and belles-lettres",
+        "tags": r"_ADAB|الأدب والبلاغة|كتب الأدب",
+        "titles": ["الادب", "العقد الفريد", "الاغاني", "المستطرف", "محاضرات"],
+    },
+    "lugha": {
+        "label": "Lexicography and philology",
+        "tags": r"_MACAJIM|_GHARIB|المعاجم|GAL@philology",
+        "titles": ["لسان العرب", "معجم", "القاموس", "الصحاح", "غريب", "المعجم"],
+    },
+}

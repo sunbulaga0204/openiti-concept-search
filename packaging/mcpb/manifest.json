@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "concept-search",
   "display_name": "Concept Search (Arabic corpora)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Search classical Arabic texts (OpenITI or your own files) for a concept and read the passages with Claude.",
   "long_description": "Select tafsir, law and Sufi books from OpenITI in 200-year blocks, find every form of a keyword (including verb forms), and build short passages with the keyword marked, ready for Claude to read and code. Everything runs on your computer; texts are downloaded once into a cache folder. The first run downloads about 60 MB of metadata. Also works on your own folder of .txt or .md files.",
   "author": {
@@ -15,28 +15,70 @@
   },
   "homepage": "https://github.com/sunbulaga0204/openiti-concept-search",
   "license": "PolyForm-Noncommercial-1.0.0",
-  "keywords": ["arabic", "openiti", "digital humanities", "islamic studies", "text mining"],
+  "keywords": [
+    "arabic",
+    "openiti",
+    "digital humanities",
+    "islamic studies",
+    "text mining"
+  ],
   "server": {
     "type": "uv",
     "entry_point": "src/server.py",
     "mcp_config": {
       "command": "uv",
-      "args": ["run", "--directory", "${__dirname}", "src/server.py"],
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "src/server.py"
+      ],
       "env": {
         "CONCEPT_SEARCH_HOME": "${user_config.cache_dir}"
       }
     }
   },
   "tools": [
-    {"name": "list_sources", "description": "Corpora this server can read, and where its cache lives."},
-    {"name": "select_books", "description": "Choose the books to search (OpenITI by genre and period, or your own folder)."},
-    {"name": "show_selection", "description": "List the books of a selection."},
-    {"name": "find_forms", "description": "Which word forms the keywords match, with counts."},
-    {"name": "search", "description": "Search every selected book and store hit locations."},
-    {"name": "make_passages", "description": "Filter the hits and build passages with the keyword marked."},
-    {"name": "get_batch", "description": "Markdown of one batch of passages."},
-    {"name": "export_passages", "description": "Write Markdown and CSV files of the passages."},
-    {"name": "job_status", "description": "Status and result of a long-running step."}
+    {
+      "name": "list_sources",
+      "description": "Corpora this server can read, and where its cache lives."
+    },
+    {
+      "name": "list_categories",
+      "description": "Categories select_books understands, and how to add or limit your own."
+    },
+    {
+      "name": "select_books",
+      "description": "Choose the books to search (OpenITI by genre and period, or your own folder)."
+    },
+    {
+      "name": "show_selection",
+      "description": "List the books of a selection."
+    },
+    {
+      "name": "find_forms",
+      "description": "Which word forms the keywords match, with counts."
+    },
+    {
+      "name": "search",
+      "description": "Search every selected book and store hit locations."
+    },
+    {
+      "name": "make_passages",
+      "description": "Filter the hits and build passages with the keyword marked."
+    },
+    {
+      "name": "get_batch",
+      "description": "Markdown of one batch of passages."
+    },
+    {
+      "name": "export_passages",
+      "description": "Write Markdown and CSV files of the passages."
+    },
+    {
+      "name": "job_status",
+      "description": "Status and result of a long-running step."
+    }
   ],
   "user_config": {
     "cache_dir": {
@@ -47,7 +89,13 @@
     }
   },
   "compatibility": {
-    "platforms": ["darwin", "win32", "linux"],
-    "runtimes": { "python": ">=3.10" }
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.10"
+    }
   }
 }

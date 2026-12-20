@@ -87,6 +87,7 @@ For Claude Code: `claude mcp add concept-search -- concept-search-mcp`. For Gemi
 
 | Tool | What it does |
 |---|---|
+| `list_categories` | the categories `select_books` understands, and how to add or limit your own |
 | `select_books` | the notebook's selection (genre quotas, madhhab caps, magnum opus) for a 200-year range, or your own folder |
 | `find_forms` | which word forms your keywords match, with counts (check verb forms here) |
 | `search` | stores hit locations for every selected book |
@@ -94,6 +95,15 @@ For Claude Code: `claude mcp add concept-search -- concept-search-mcp`. For Gemi
 | `get_batch` | Markdown of one batch of about 30 passages, to read and code in the conversation |
 | `export_passages` | the notebook's output files: one Markdown file per 100 years, `passage_map.csv`, `passages_full.csv`, `llm_instructions.md` |
 | `job_status` | steps that take time (first metadata download, long searches) run as jobs; poll until `done` |
+
+**Categories.** By default `select_books` uses only the notebook's three categories: tafsir, law and sufi. You can also:
+
+- pick a subset: `categories: ["law"]`;
+- add a preset by name: `hadith`, `kalam`, `usul`, `history`, `biography`, `adab`, `lugha`;
+- define a new one: `category_rules: {"akhlaq": {"tags": ["_AKHLAQ"], "titles": ["الأخلاق", "أدب النفس"]}}`;
+- limit an existing one: `category_rules: {"law": {"titles": ["فتاوى", "نوازل"], "narrow": true}}` keeps only law books whose title or tags also match (without `narrow`, the given tags or titles replace the built-in ones).
+
+`category_quota` sets how many books per 50-year bin each category gets first (default: sufi 1, tafsir 2, law 2, any other 1). In plain language you can just ask, for example: *"Use law and hadith only, and limit law to fatwā collections."* For a folder of your own files, categories filter the `genres` column of `manifest.csv`.
 
 **Sources.** `openiti` (the notebook's rules) and `folder` (your own `.txt` or `.md` files, with an optional `manifest.csv`: `id,title,author,author_id,date,genres`). A source is a small adapter class (`concept_search/adapters/base.py`); the Arabic matching and the passage builder do not depend on where the text comes from.
 

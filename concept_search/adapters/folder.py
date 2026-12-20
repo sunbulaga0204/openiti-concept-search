@@ -36,7 +36,9 @@ class Folder(Adapter):
                     m[row["id"]] = row
         return m
 
-    def list_docs(self, died=None, genres=None, **_):
+    def list_docs(self, died=None, categories=None, genres=None, **_):
+        """Your files. categories keeps only files whose manifest 'genres' column names one of them."""
+        genres = categories or genres
         if self.path is None or not self.path.is_dir():
             raise FileNotFoundError("folder adapter needs an existing folder path")
         blocks = parse_range(died)
